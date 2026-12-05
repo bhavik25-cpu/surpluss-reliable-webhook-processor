@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: webhook_processor
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/sql/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d webhook_processor"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build: ./backend
+    command: ["node", "dist/main.js", "api"]
+    environment: &appenv
+      DATABASE_URL: postgres://app:app@postgres:5432/webhook_processor
+      MAX_ATTEMPTS: ${MAX_ATTEMPTS:-5}
+      BASE_BACKOFF_MS: ${BASE_BACKOFF_MS:-1000}
+      LEASE_MS: ${LEASE_MS:-15000}
+      PORT: 3001
+    ports: ["3001:3001"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+  worker-1:
+    build: ./backend
+    command: ["node", "dist/main.js", "worker"]
+    environment: *appenv
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+  worker-2:
+    build: ./backend
+    command: ["node", "dist/main.js", "worker"]
+    environment: *appenv
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+    ports: ["3000:3000"]
+    depends_on: [api]
+volumes:
+  pgdata:
