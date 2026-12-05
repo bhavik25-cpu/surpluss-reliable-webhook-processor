@@ -76,7 +76,7 @@ async function runWorker() {
         WHERE (status='pending' AND next_attempt_at <= NOW())
            OR (status='processing' AND locked_until < NOW())
         ORDER BY next_attempt_at, created_at
-        FOR UPDATE SKIP LOCKED LIMIT 1`);
+        LIMIT 1 FOR UPDATE SKIP LOCKED`);
       if (!claimed.rowCount) {
         await client.query("COMMIT");
         client.release(); client = undefined;
